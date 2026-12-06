@@ -21,12 +21,23 @@ public class SliceObject : MonoBehaviour
 
     public void Slice(GameObject target)
     {
+        if (target == null)
+        {
+            return;
+        }
+
+        SliceableObject sliceableObject = target.GetComponent<SliceableObject>();
+        if (sliceableObject == null || !sliceableObject.CanBeResolved)
+        {
+            return;
+        }
+
         Vector3 velocity = velocityEstimator.GetVelocityEstimate();
         Vector3 planeNormal = Vector3.Cross(endSlicePoint.position - startSlicePoint.position, velocity);
         planeNormal.Normalize();
 
         SlicedHull hull = target.Slice(endSlicePoint.position, planeNormal);
-        if(hull != null)
+        if (hull != null && sliceableObject.TryMarkResolved())
         {
             GameObject upperHull = hull.CreateUpperHull(target, crossSectionMaterial);
             SetupSlicedComponent(upperHull);
@@ -36,17 +47,16 @@ public class SliceObject : MonoBehaviour
 
 
             // Slice logic
-            SliceableObject sliceableObject = target.GetComponent<SliceableObject>();
-
             sliceableObject.IsSliced();
 
-            // Juice particles
-            GameObject sliceFx = sliceableObject.sliceEffect;
-            GameObject juice = Instantiate(sliceFx, upperHull.transform.position, Quaternion.identity);
-            Destroy(juice, 2f);
+            RuntimePoolService poolService = RuntimePoolService.Instance;
+            if (poolService != null)
+            {
+                poolService.PlayEffect(sliceableObject.SliceEffectAddress, upperHull.transform.position);
+            }
 
-            // Destroy main fruit
-            Destroy(target);
+            // Return the intact fruit or bomb; generated hull meshes remain temporary.
+            sliceableObject.ReturnToPoolOrDestroy();
 
             // Destroy sliced parts after 2 sec
             Destroy(upperHull, 2f);

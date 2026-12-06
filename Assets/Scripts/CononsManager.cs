@@ -11,7 +11,9 @@ public class CononsManager : MonoBehaviour
     private float timer;
     private float timeToShoot;
     
-    void Start()
+    private bool readyToShoot;
+
+    private IEnumerator Start()
     {
         if (DifficultyTransfert.Instance != null)
         {
@@ -28,11 +30,33 @@ public class CononsManager : MonoBehaviour
             timeToShoot = 1.2f;
         }
         
+        RuntimePoolService poolService = RuntimePoolService.Instance;
+        while (poolService == null)
+        {
+            yield return null;
+            poolService = RuntimePoolService.Instance;
+        }
+
+        yield return poolService.PrepareGameplayAssets();
+        for (int i = 0; i < canons.Length; i++)
+        {
+            if (canons[i] != null)
+            {
+                poolService.RegisterProjectilePrefabs(canons[i].FruitPrefabs, canons[i].BombPrefabs);
+            }
+        }
+
         timer = timeToShoot;
+        readyToShoot = true;
     }
 
     private void Update()
     {
+        if (!readyToShoot)
+        {
+            return;
+        }
+
         if (timer <= 0)
         {
             RandomCanonShoot();

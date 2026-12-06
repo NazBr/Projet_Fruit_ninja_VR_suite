@@ -152,5 +152,3 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 871434188a1624a40898522baf3006d9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  sliceEffect: {fileID: 2312393614409040804, guid: 1d32e2b34b3213a4b823120348d3c823, type: 3}
-  sliceAudioClip: {fileID: 8300000, guid: ee0d623ff2c0f82418f3e8719c113775, type: 3}

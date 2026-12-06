@@ -49,7 +49,6 @@ MonoBehaviour:
   shootPos: {fileID: 1481523116437719024}
   bombProb: 0.2
   fruits:
-  - {fileID: 4517074633875663036, guid: 91bb87ba73f041a48aa034a969119026, type: 3}
   - {fileID: 8763990230846708773, guid: 828e284ef166fcb4abda6ee2acc62096, type: 3}
   - {fileID: 3541818702196639844, guid: 260e9f39b0527244e92b77a3f1ec4339, type: 3}
   bombs:

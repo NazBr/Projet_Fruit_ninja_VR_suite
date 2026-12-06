@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: FX_PCVR
+  m_EditorClassIdentifier: 
+  m_GroupName: FX_PCVR
+  m_GUID: be0bef6b04c2e3844b0ad3cc80042b49
+  m_SerializeEntries:
+  - m_GUID: 4bcd666c08c0fc84594bf02ab3173301
+    m_Address: fx_pc_explosion
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - pcvr
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 947ee51a2e71cad4ab174eefeb0a4a39
+    m_Address: fx_pc_juice
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - pcvr
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: d187720b9ee9eac4f96e836fea10b02c, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: c0b40838de6e42743942edf6fe662d27, type: 2}
+    - {fileID: 11400000, guid: 8f335aaf7d7d0d64b9bf5b4e6beebd6d, type: 2}
