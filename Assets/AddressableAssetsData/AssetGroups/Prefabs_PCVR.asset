@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Prefabs_PCVR
+  m_EditorClassIdentifier: 
+  m_GroupName: Prefabs_PCVR
+  m_GUID: 7132758eddf8a904d835a8994bc5f029
+  m_SerializeEntries:
+  - m_GUID: d58d1c00e1204524ea1d53faa71e98f9
+    m_Address: fruit_apple_pc
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - pcvr
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: d187720b9ee9eac4f96e836fea10b02c, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 017bd436b4ce52c4fa1f39a6e412cb83, type: 2}
+    - {fileID: 11400000, guid: 6139df06a84298d40bc14e8c02f1248b, type: 2}
