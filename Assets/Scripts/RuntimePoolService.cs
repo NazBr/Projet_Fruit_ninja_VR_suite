@@ -23,6 +23,8 @@ public sealed class RuntimePoolService : MonoBehaviour
     private const int ProjectileMaxInactive = 12;
     private const int EffectPrewarmCount = 2;
     private const int EffectMaxInactive = 6;
+    private const int DissolvablePrewarmCount = 4;
+    private const int DissolvableMaxInactive = 24;
     private const int PendingEffectLimit = 12;
 
     private static RuntimePoolService instance;
@@ -40,6 +42,7 @@ public sealed class RuntimePoolService : MonoBehaviour
     private bool gameplayAssetsReady;
     private bool isQuitting;
     private GameObject platformApplePrefab;
+    private GameObject dissolvablePiecePrefab;
     private string juiceAddress;
     private string explosionAddress;
     private string appleAddress;
@@ -130,6 +133,16 @@ public sealed class RuntimePoolService : MonoBehaviour
             yield break;
         }
 
+        dissolvablePiecePrefab = Resources.Load<GameObject>("DissolvablePiece");
+        if (dissolvablePiecePrefab != null)
+        {
+            GetOrCreatePool(dissolvablePiecePrefab, "Projectile DissolvablePiece", DissolvablePrewarmCount, DissolvableMaxInactive);
+        }
+        else
+        {
+            Debug.LogError("Resources/DissolvablePiece.prefab is missing. Sliced pieces will use the timed destroy fallback.");
+        }
+
         if (!addressablesInitialized)
         {
             gameplayAssetsReady = true;
@@ -176,6 +189,26 @@ public sealed class RuntimePoolService : MonoBehaviour
     public bool ReturnProjectile(GameObject instanceToReturn)
     {
         return ReturnToPool(instanceToReturn);
+    }
+
+    public DissolvablePiece GetDissolvablePiece(Mesh mesh, Material[] materials, Vector3 position, Quaternion rotation, Vector3 scale, float force)
+    {
+        if (mesh == null || dissolvablePiecePrefab == null)
+        {
+            return null;
+        }
+
+        GameObject instance = GetOrCreatePool(dissolvablePiecePrefab, "Projectile DissolvablePiece", DissolvablePrewarmCount, DissolvableMaxInactive)
+            .Get(position, rotation);
+        DissolvablePiece piece = instance.GetComponent<DissolvablePiece>();
+        if (piece == null)
+        {
+            ReturnToPool(instance);
+            return null;
+        }
+
+        piece.Initialize(mesh, materials, position, rotation, scale, force);
+        return piece;
     }
 
     public void PlayEffect(string address, Vector3 position)

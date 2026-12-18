@@ -9,6 +9,7 @@ public sealed class PooledObjectState : MonoBehaviour
     private Collider[] colliders;
     private Renderer[] renderers;
     private ParticleSystem[] particleSystems;
+    private DissolvablePiece dissolvablePiece;
     private Vector3 initialScale;
 
     internal ParticleSystem[] ParticleSystems
@@ -36,12 +37,14 @@ public sealed class PooledObjectState : MonoBehaviour
         colliders = GetComponentsInChildren<Collider>(true);
         renderers = GetComponentsInChildren<Renderer>(true);
         particleSystems = GetComponentsInChildren<ParticleSystem>(true);
+        dissolvablePiece = GetComponent<DissolvablePiece>();
         initialScale = transform.localScale;
     }
 
     internal void ResetForRent(Vector3 position, Quaternion rotation)
     {
         CacheComponents();
+        dissolvablePiece?.ResetForReuse();
         transform.SetParent(null, false);
         transform.SetPositionAndRotation(position, rotation);
         transform.localScale = initialScale;
@@ -76,6 +79,7 @@ public sealed class PooledObjectState : MonoBehaviour
     internal void PrepareForPool(Transform poolRoot)
     {
         CacheComponents();
+        dissolvablePiece?.ResetForPool();
         if (body != null)
         {
             body.linearVelocity = Vector3.zero;

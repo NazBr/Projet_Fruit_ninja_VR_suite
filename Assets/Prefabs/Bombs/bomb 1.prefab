@@ -14,7 +14,7 @@ GameObject:
   - component: {fileID: 9103415556502438543}
   - component: {fileID: 9104640316832947644}
   - component: {fileID: 7251784372698097366}
-  m_Layer: 6
+  m_Layer: 8
   m_Name: bomb 1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -67,8 +67,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 9109760950974749458, guid: 20fc7519a83cfd441b13522e13786ee7, type: 3}
-  - {fileID: 880679598931842220, guid: 20fc7519a83cfd441b13522e13786ee7, type: 3}
+  - {fileID: 2100000, guid: 9de165b9d84744f19f92cb6c57446d03, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
