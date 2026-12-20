@@ -3,62 +3,67 @@ using UnityEngine;
 public class CanonShoot : MonoBehaviour
 {
     public Transform shootPos;
-    private float shootForce = 10f;
-    [SerializeField] private float bombProb = 0.2f; // Probability of bomb spawn
+    [SerializeField] private float shootForce = 10f;
+    [SerializeField, Range(0f, 1f)] private float bombProb = 0.2f;
     [SerializeField] private GameObject[] fruits;
     [SerializeField] private GameObject[] bombs;
 
     internal GameObject[] FruitPrefabs => fruits;
     internal GameObject[] BombPrefabs => bombs;
 
-
-    public void Shoot()
+    public bool Shoot(GameManager gameManager)
     {
         RuntimePoolService poolService = RuntimePoolService.Instance;
-        GameObject projectilePrefab = null;
-
-        // Random fruit or bomb
-        float randomFloat = Random.Range(0f, 1f);
-
-        //random rotation
-        float randomX = Random.Range(0f, 360f);
-        float randomY = Random.Range(0f, 360f);
-        float randomZ = Random.Range(0f, 360f);
-        Quaternion randomRotation = Quaternion.Euler(randomX, randomY, randomZ);
-
-        if (randomFloat <= bombProb && bombs != null && bombs.Length > 0) // Shoot Random Bomb with probability
+        if (gameManager == null || !gameManager.IsPlaying || poolService == null || shootPos == null)
         {
-            int randomBomb = Random.Range(0, bombs.Length);
-            projectilePrefab = bombs[randomBomb];
-        }
-        else // Shoot Random Fruit
-        {
-            GameObject platformApple = poolService != null ? poolService.PlatformApplePrefab : null;
-            bool chooseApple = platformApple != null && Random.Range(0, 3) == 0;
-            if (chooseApple)
-            {
-                projectilePrefab = platformApple;
-            }
-            else if (fruits != null && fruits.Length > 0)
-            {
-                int randomFruit = Random.Range(0, fruits.Length);
-                projectilePrefab = fruits[randomFruit];
-            }
+            return false;
         }
 
+        GameObject projectilePrefab = ChooseProjectile(poolService);
         if (projectilePrefab == null)
         {
             Debug.LogError("CanonShoot has no valid projectile prefab configured.", this);
-            return;
+            return false;
         }
 
-        GameObject projectile = poolService != null
-            ? poolService.GetProjectile(projectilePrefab, shootPos.position, randomRotation)
-            : Instantiate(projectilePrefab, shootPos.position, randomRotation);
+        Quaternion randomRotation = Quaternion.Euler(
+            Random.Range(0f, 360f),
+            Random.Range(0f, 360f),
+            Random.Range(0f, 360f));
 
-        if (projectile != null && projectile.TryGetComponent(out Rigidbody body))
+        GameObject projectile = poolService.GetProjectile(projectilePrefab, shootPos.position, randomRotation, gameManager);
+        if (projectile == null)
+        {
+            return false;
+        }
+
+        if (projectile.TryGetComponent(out Rigidbody body))
         {
             body.AddForce(shootPos.up * shootForce, ForceMode.Impulse);
         }
+
+        return true;
+    }
+
+    private GameObject ChooseProjectile(RuntimePoolService poolService)
+    {
+        if (Random.value <= bombProb && bombs != null && bombs.Length > 0)
+        {
+            return bombs[Random.Range(0, bombs.Length)];
+        }
+
+        GameObject platformApple = poolService.PlatformApplePrefab;
+        bool chooseApple = platformApple != null && Random.Range(0, 3) == 0;
+        if (chooseApple)
+        {
+            return platformApple;
+        }
+
+        if (fruits == null || fruits.Length == 0)
+        {
+            return null;
+        }
+
+        return fruits[Random.Range(0, fruits.Length)];
     }
 }

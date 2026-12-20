@@ -3,88 +3,110 @@ using UnityEngine;
 
 public class CononsManager : MonoBehaviour
 {
-    // Canons
     [SerializeField] private CanonShoot[] canons;
 
-    private int difficulty = 0;
-
-    private float timer;
+    private GameManager gameManager;
+    private Coroutine spawnRoutine;
     private float timeToShoot;
-    
-    private bool readyToShoot;
 
-    private IEnumerator Start()
+    private void OnEnable()
     {
-        if (DifficultyTransfert.Instance != null)
+        if (spawnRoutine == null)
         {
-            // Comme dans GameManager
-            difficulty = DifficultyTransfert.Instance.difficultyLevel;
+            spawnRoutine = StartCoroutine(PrepareAndSpawn());
         }
+    }
 
-        if (difficulty == 4) // faster shooting speed for extreme difficulty
+    private void OnDisable()
+    {
+        if (spawnRoutine != null)
         {
-            timeToShoot = 0.85f;
+            StopCoroutine(spawnRoutine);
+            spawnRoutine = null;
         }
-        else
-        {
-            timeToShoot = 1.2f;
-        }
-        
-        RuntimePoolService poolService = RuntimePoolService.Instance;
-        while (poolService == null)
+    }
+
+    private IEnumerator PrepareAndSpawn()
+    {
+        int difficulty = DifficultyTransfert.Instance != null
+            ? DifficultyTransfert.Instance.difficultyLevel
+            : 0;
+        timeToShoot = difficulty == 4 ? 0.85f : 1.2f;
+
+        while (RuntimePoolService.Instance == null)
         {
             yield return null;
-            poolService = RuntimePoolService.Instance;
         }
 
+        RuntimePoolService poolService = RuntimePoolService.Instance;
         yield return poolService.PrepareGameplayAssets();
-        for (int i = 0; i < canons.Length; i++)
+
+        gameManager = FindFirstObjectByType<GameManager>();
+        while (gameManager == null)
         {
-            if (canons[i] != null)
+            yield return null;
+            gameManager = FindFirstObjectByType<GameManager>();
+        }
+
+        if (canons != null)
+        {
+            for (int i = 0; i < canons.Length; i++)
             {
-                poolService.RegisterProjectilePrefabs(canons[i].FruitPrefabs, canons[i].BombPrefabs);
+                if (canons[i] != null)
+                {
+                    poolService.RegisterProjectilePrefabs(canons[i].FruitPrefabs, canons[i].BombPrefabs);
+                }
             }
         }
 
-        timer = timeToShoot;
-        readyToShoot = true;
+        yield return SpawnLoop(difficulty);
+        spawnRoutine = null;
     }
 
-    private void Update()
+    private IEnumerator SpawnLoop(int difficulty)
     {
-        if (!readyToShoot)
+        WaitForSeconds secondShotDelay = new WaitForSeconds(0.5f);
+        while (gameManager != null && gameManager.IsPlaying)
+        {
+            float cycleStart = Time.time;
+            TryShootOne();
+
+            bool firesSecondProjectile = difficulty != 0 && difficulty != 2;
+            if (firesSecondProjectile)
+            {
+                yield return secondShotDelay;
+                if (gameManager != null && gameManager.IsPlaying)
+                {
+                    TryShootOne();
+                }
+            }
+
+            float remaining = timeToShoot - (Time.time - cycleStart);
+            if (remaining > 0f)
+            {
+                yield return new WaitForSeconds(remaining);
+            }
+        }
+    }
+
+    private void TryShootOne()
+    {
+        if (gameManager == null || !gameManager.IsPlaying ||
+            gameManager.ActiveProjectileCount >= gameManager.MaxActiveProjectiles ||
+            canons == null || canons.Length == 0)
         {
             return;
         }
 
-        if (timer <= 0)
+        int startIndex = Random.Range(0, canons.Length);
+        for (int offset = 0; offset < canons.Length; offset++)
         {
-            RandomCanonShoot();
-            timer = timeToShoot;
+            CanonShoot canon = canons[(startIndex + offset) % canons.Length];
+            if (canon != null && canon.gameObject.activeInHierarchy)
+            {
+                canon.Shoot(gameManager);
+                return;
+            }
         }
-        else
-        {
-            timer -= Time.deltaTime;
-        }
-    }
-
-    private void RandomCanonShoot()
-    {
-        if (difficulty == 0 || difficulty == 2) // One fruit at the time for difficulties 0 and 2
-        {
-            canons[Random.Range(0, canons.Length)].Shoot();
-        }
-        else  // Two fruits for gamemode 1 and 3
-        {
-            canons[Random.Range(0, canons.Length)].Shoot();
-            StartCoroutine(ShootWithDelay());
-        }
-    }
-
-    // Shoot with delay in case 2 fruits shoot at the same time from the same canon
-    private IEnumerator ShootWithDelay()
-    {
-        yield return new WaitForSeconds(0.5f);
-        canons[Random.Range(0, canons.Length)].Shoot();
     }
 }

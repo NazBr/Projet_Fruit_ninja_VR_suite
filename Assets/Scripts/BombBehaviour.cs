@@ -16,6 +16,9 @@ public class BombBehaviour : SliceableObject
     public override void IsSliced()
     {
         AudioSource.PlayClipAtPoint(sliceAudioClip, transform.position); 
-        gm.LoseLife();
+        if (gm != null)
+        {
+            gm.LoseLife();
+        }
     }
 }

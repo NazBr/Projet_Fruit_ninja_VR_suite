@@ -2,32 +2,49 @@ using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
+
+public enum GameState
+{
+    Playing,
+    GameOver
+}
 
 public class GameManager : MonoBehaviour
 {
-    // Iterables
     public int lifes;
-    public int score = 0;
-
-    // UI updating
+    [FormerlySerializedAs("score")]
+    public int currentScore;
     public GameObject[] lifeUI;
     public TextMeshProUGUI scoreUi;
 
-    // Damage feedback
+    [Header("Projectiles")]
+    [SerializeField, Min(1)] private int maxActiveProjectiles = 8;
+    private int activeProjectileCount;
+
+    [Header("Score UI")]
+    [SerializeField, Min(0.05f)] private float scoreUiRefreshInterval = 0.15f;
+    [SerializeField, Min(0f)] private float gameOverDisplayDuration = 1.5f;
+    private int lastDisplayedScore = int.MinValue;
+    private Coroutine scoreUiRoutine;
+
+    [Header("Damage feedback")]
     [SerializeField, Range(0f, 1f)] private float damageFlashAlpha = 0.75f;
     [SerializeField, Min(0f)] private float damageFlashDuration = 0.75f;
     private RawImage damageFlashImage;
     private Coroutine damageFlashCoroutine;
 
-    // Combo logic
-    private float comboEndTime = 0.8f;
+    private const float ComboEndTime = 0.8f;
     private float comboTimer;
     private bool inCombo;
     private int scoreToAdd;
+    private GameState state = GameState.Playing;
 
-    // Difficulty ( 0 -> 4 )
-    public int difficulty;
+    public GameState State => state;
+    public bool IsPlaying => state == GameState.Playing;
+    public int ActiveProjectileCount => activeProjectileCount;
+    public int MaxActiveProjectiles => maxActiveProjectiles;
 
     private void Start()
     {
@@ -35,39 +52,128 @@ public class GameManager : MonoBehaviour
 
         if (DifficultyTransfert.Instance != null)
         {
-            // Transférer la valeur stockée dans la variable locale 'difficulty'
             difficulty = DifficultyTransfert.Instance.difficultyLevel;
         }
 
-        lifes = lifeUI.Length;
-
-        foreach (GameObject life in lifeUI)
+        lifes = lifeUI != null ? lifeUI.Length : 0;
+        if (lifeUI != null)
         {
-            life.SetActive(true);
+            foreach (GameObject life in lifeUI)
+            {
+                if (life != null)
+                {
+                    life.SetActive(true);
+                }
+            }
         }
 
+        currentScore = 0;
+        activeProjectileCount = 0;
+        state = GameState.Playing;
         inCombo = false;
-        scoreToAdd = 1;
-        comboTimer = comboEndTime;
+        scoreToAdd = 0;
+        comboTimer = 0f;
+        RefreshScoreUi(true);
+        scoreUiRoutine = StartCoroutine(RefreshScoreUiPeriodically());
     }
+
+    // Difficulty (0 -> 4), kept public for the existing fruit-miss rules.
+    public int difficulty;
 
     private void Update()
     {
-        if (lifes <= 0)
+        if (IsPlaying)
         {
-            Debug.Log("Game Over");
-            SceneManager.LoadScene("MainMenu");
+            ManageCombo();
+        }
+    }
+
+    public void AddScore(int amount)
+    {
+        if (!IsPlaying || amount <= 0)
+        {
+            return;
         }
 
-        ManageCombo();
+        currentScore += amount;
+    }
+
+    public int GetScore()
+    {
+        return currentScore;
+    }
+
+    public bool TryRegisterProjectile()
+    {
+        if (!IsPlaying || activeProjectileCount >= maxActiveProjectiles)
+        {
+            return false;
+        }
+
+        activeProjectileCount++;
+        return true;
+    }
+
+    public void UnregisterProjectile()
+    {
+        if (activeProjectileCount > 0)
+        {
+            activeProjectileCount--;
+        }
     }
 
     public void LoseLife()
     {
-        if (lifes <= 0) { return; }
+        if (!IsPlaying || lifes <= 0)
+        {
+            return;
+        }
+
         lifes--;
-        lifeUI[lifes].SetActive(false);
+        if (lifeUI != null && lifes < lifeUI.Length && lifeUI[lifes] != null)
+        {
+            lifeUI[lifes].SetActive(false);
+        }
+
         TriggerDamageFlash();
+        if (lifes == 0)
+        {
+            EndGame();
+        }
+    }
+
+    private IEnumerator RefreshScoreUiPeriodically()
+    {
+        WaitForSecondsRealtime wait = new WaitForSecondsRealtime(scoreUiRefreshInterval);
+        while (true)
+        {
+            yield return wait;
+            RefreshScoreUi(false);
+        }
+    }
+
+    private void RefreshScoreUi(bool force)
+    {
+        if (scoreUi == null || (!force && lastDisplayedScore == currentScore))
+        {
+            return;
+        }
+
+        scoreUi.text = currentScore.ToString();
+        lastDisplayedScore = currentScore;
+    }
+
+    private void EndGame()
+    {
+        state = GameState.GameOver;
+        RefreshScoreUi(true);
+        StartCoroutine(ReturnToMenuAfterGameOver());
+    }
+
+    private IEnumerator ReturnToMenuAfterGameOver()
+    {
+        yield return new WaitForSecondsRealtime(gameOverDisplayDuration);
+        SceneManager.LoadScene("MainMenu");
     }
 
     private void CreateDamageFlashOverlay()
@@ -153,7 +259,7 @@ public class GameManager : MonoBehaviour
         damageFlashCoroutine = null;
     }
 
-    // On difficulty 0 and 1, missing a fruit doesn't lose a life
+    // On difficulty 0 and 1, missing a fruit doesn't lose a life.
     public void FruitFall()
     {
         if (difficulty >= 2)
@@ -164,39 +270,38 @@ public class GameManager : MonoBehaviour
 
     public void GainScore()
     {
+        if (!IsPlaying)
+        {
+            return;
+        }
+
         if (inCombo)
         {
             scoreToAdd++;
+            AddScore(scoreToAdd == 2 ? 3 : 2);
         }
         else
         {
             scoreToAdd = 1;
             inCombo = true;
-            comboTimer = comboEndTime;
+            comboTimer = ComboEndTime;
+            AddScore(1);
         }
     }
 
     private void ManageCombo()
     {
-        if (comboTimer <= 0 && inCombo)
+        if (!inCombo)
         {
-            inCombo = false;
-
-            // Add score at the end of the combo
-            if(scoreToAdd == 1)
-            {
-                score++; // No combo
-            }
-            else
-            {
-                score += scoreToAdd * 2; // Combo multiplier
-            }
-            scoreUi.text = "" + score; // Update UI accordingly
+            return;
         }
-        else
+
+        comboTimer -= Time.deltaTime;
+        if (comboTimer <= 0f)
         {
-            comboTimer -= Time.deltaTime;
-            if (comboTimer <= 0) { comboTimer = 0; }
+            comboTimer = 0f;
+            scoreToAdd = 0;
+            inCombo = false;
         }
     }
 }

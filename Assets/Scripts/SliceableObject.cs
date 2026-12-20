@@ -37,12 +37,22 @@ public abstract class SliceableObject : MonoBehaviour
     {
         if (collision.gameObject.CompareTag("fruitKillZone"))
         {
-            if (TryMarkResolved())
+            if (TryResolveMissed())
             {
-                OnMissed();
                 ReturnToPoolOrDestroy();
             }
         }
+    }
+
+    public bool TryResolveMissed()
+    {
+        if (!TryMarkResolved())
+        {
+            return false;
+        }
+
+        OnMissed();
+        return true;
     }
 
     public void ReturnToPoolOrDestroy()

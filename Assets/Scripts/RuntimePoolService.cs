@@ -26,6 +26,9 @@ public sealed class RuntimePoolService : MonoBehaviour
     private const int DissolvablePrewarmCount = 4;
     private const int DissolvableMaxInactive = 24;
     private const int PendingEffectLimit = 12;
+    private const float ProjectileCleanupInterval = 0.3f;
+    private const float KillZoneCleanupMargin = 0.5f;
+    private const float FallbackCleanupHeight = -10f;
 
     private static RuntimePoolService instance;
 
@@ -35,8 +38,11 @@ public sealed class RuntimePoolService : MonoBehaviour
     private readonly Dictionary<string, AsyncOperationHandle<GameObject>> assetHandles = new Dictionary<string, AsyncOperationHandle<GameObject>>();
     private readonly Dictionary<string, GameObject> loadedPrefabs = new Dictionary<string, GameObject>();
     private readonly List<EffectRequest> pendingEffects = new List<EffectRequest>();
+    private readonly HashSet<GameObject> activeProjectiles = new HashSet<GameObject>();
+    private readonly List<GameObject> projectileCleanupSnapshot = new List<GameObject>();
 
     private Coroutine gameplayReleaseRoutine;
+    private Coroutine projectileCleanupRoutine;
     private bool addressablesInitialized;
     private bool menuFxReady;
     private bool gameplayAssetsReady;
@@ -46,6 +52,9 @@ public sealed class RuntimePoolService : MonoBehaviour
     private string juiceAddress;
     private string explosionAddress;
     private string appleAddress;
+    private GameManager gameplayGameManager;
+    private bool cleanupThresholdCached;
+    private float projectileCleanupHeight = FallbackCleanupHeight;
 
     public static RuntimePoolService Instance => instance;
     public bool MenuFxReady => menuFxReady;
@@ -175,18 +184,41 @@ public sealed class RuntimePoolService : MonoBehaviour
         }
     }
 
-    public GameObject GetProjectile(GameObject prefab, Vector3 position, Quaternion rotation)
+    public GameObject GetProjectile(GameObject prefab, Vector3 position, Quaternion rotation, GameManager gameManager)
     {
-        if (prefab == null)
+        if (prefab == null || gameManager == null || !gameManager.TryRegisterProjectile())
         {
             return null;
         }
 
-        return GetOrCreatePool(prefab, "Projectile " + prefab.name, ProjectilePrewarmCount, ProjectileMaxInactive)
+        GameObject projectile = GetOrCreatePool(prefab, "Projectile " + prefab.name, ProjectilePrewarmCount, ProjectileMaxInactive)
             .Get(position, rotation);
+        if (projectile == null)
+        {
+            gameManager.UnregisterProjectile();
+            return null;
+        }
+
+        gameplayGameManager = gameManager;
+        activeProjectiles.Add(projectile);
+        EnsureProjectileCleanupRunning();
+        return projectile;
     }
 
     public bool ReturnProjectile(GameObject instanceToReturn)
+    {
+        bool isTrackedProjectile = instanceToReturn != null && activeProjectiles.Contains(instanceToReturn);
+        bool returned = ReturnToPool(instanceToReturn);
+        if (returned && isTrackedProjectile)
+        {
+            activeProjectiles.Remove(instanceToReturn);
+            gameplayGameManager?.UnregisterProjectile();
+        }
+
+        return returned;
+    }
+
+    public bool ReturnEffect(GameObject instanceToReturn)
     {
         return ReturnToPool(instanceToReturn);
     }
@@ -230,14 +262,18 @@ public sealed class RuntimePoolService : MonoBehaviour
 
         GameObject effect = pool.Get(position, Quaternion.identity);
         PooledObjectState state = effect.GetComponent<PooledObjectState>();
-        if (state == null || state.ParticleSystems.Length == 0)
+        if (state != null)
         {
-            StartCoroutine(ReturnEffectAfterDelay(pool, effect, 2f));
-            return;
+            state.RestartParticles();
         }
 
-        state.RestartParticles();
-        StartCoroutine(ReturnEffectWhenFinished(pool, effect, state));
+        AutoDisableFX autoDisable = effect.GetComponent<AutoDisableFX>();
+        if (autoDisable == null)
+        {
+            autoDisable = effect.AddComponent<AutoDisableFX>();
+        }
+
+        autoDisable.Play(GetEffectLifetime(address));
     }
 
     private void RegisterProjectileArray(GameObject[] prefabs)
@@ -292,6 +328,104 @@ public sealed class RuntimePoolService : MonoBehaviour
         return pool;
     }
 
+    private float GetEffectLifetime(string address)
+    {
+        bool isQuest = Application.platform == RuntimePlatform.Android;
+        if (address == PcJuiceAddress || address == QuestJuiceAddress)
+        {
+            return isQuest ? 1.8f : 2.0f;
+        }
+
+        if (address == PcExplosionAddress || address == QuestExplosionAddress)
+        {
+            return isQuest ? 2.2f : 2.4f;
+        }
+
+        return isQuest ? 2.0f : 2.2f;
+    }
+
+    private void EnsureProjectileCleanupRunning()
+    {
+        if (!cleanupThresholdCached)
+        {
+            CacheProjectileCleanupHeight();
+        }
+
+        if (projectileCleanupRoutine == null)
+        {
+            projectileCleanupRoutine = StartCoroutine(CleanupActiveProjectiles());
+        }
+    }
+
+    private void CacheProjectileCleanupHeight()
+    {
+        cleanupThresholdCached = true;
+        projectileCleanupHeight = FallbackCleanupHeight;
+
+        GameObject[] killZones = GameObject.FindGameObjectsWithTag("fruitKillZone");
+        bool foundCollider = false;
+        float lowestPoint = float.PositiveInfinity;
+        for (int i = 0; i < killZones.Length; i++)
+        {
+            Collider[] colliders = killZones[i].GetComponentsInChildren<Collider>(true);
+            for (int j = 0; j < colliders.Length; j++)
+            {
+                if (colliders[j] == null || !colliders[j].enabled)
+                {
+                    continue;
+                }
+
+                lowestPoint = Mathf.Min(lowestPoint, colliders[j].bounds.min.y);
+                foundCollider = true;
+            }
+        }
+
+        if (foundCollider)
+        {
+            projectileCleanupHeight = lowestPoint - KillZoneCleanupMargin;
+        }
+        else
+        {
+            Debug.LogWarning("No collider tagged fruitKillZone was found. Projectile cleanup uses the fallback height.");
+        }
+    }
+
+    private IEnumerator CleanupActiveProjectiles()
+    {
+        WaitForSeconds wait = new WaitForSeconds(ProjectileCleanupInterval);
+        while (true)
+        {
+            yield return wait;
+            projectileCleanupSnapshot.Clear();
+            projectileCleanupSnapshot.AddRange(activeProjectiles);
+
+            for (int i = 0; i < projectileCleanupSnapshot.Count; i++)
+            {
+                GameObject projectile = projectileCleanupSnapshot[i];
+                if (!activeProjectiles.Contains(projectile))
+                {
+                    continue;
+                }
+
+                if (projectile == null)
+                {
+                    activeProjectiles.Remove(projectile);
+                    gameplayGameManager?.UnregisterProjectile();
+                    continue;
+                }
+
+                if (projectile.transform.position.y > projectileCleanupHeight)
+                {
+                    continue;
+                }
+
+                SliceableObject sliceable = projectile.GetComponent<SliceableObject>();
+                sliceable?.TryResolveMissed();
+                ReturnProjectile(projectile);
+            }
+        }
+    }
+
     private bool ReturnToPool(GameObject instanceToReturn)
     {
         if (instanceToReturn == null || !poolsByInstance.TryGetValue(instanceToReturn, out PrefabPool pool))
@@ -299,38 +433,18 @@ public sealed class RuntimePoolService : MonoBehaviour
             return false;
         }
 
-        pool.Return(instanceToReturn);
-        return true;
-    }
-
-    private IEnumerator ReturnEffectWhenFinished(PrefabPool pool, GameObject effect, PooledObjectState state)
-    {
-        float timeout = 0f;
-        yield return null;
-        while (effect != null && effect.activeSelf && state.HasLiveParticles() && timeout < 10f)
-        {
-            timeout += Time.unscaledDeltaTime;
-            yield return null;
-        }
-
-        if (effect != null)
-        {
-            pool.Return(effect);
-        }
-    }
-
-    private IEnumerator ReturnEffectAfterDelay(PrefabPool pool, GameObject effect, float delay)
-    {
-        yield return new WaitForSecondsRealtime(delay);
-        if (effect != null)
-        {
-            pool.Return(effect);
-        }
+        return pool.Return(instanceToReturn);
     }
 
     private IEnumerator ReleaseGameplayContext()
     {
         gameplayAssetsReady = false;
+        if (projectileCleanupRoutine != null)
+        {
+            StopCoroutine(projectileCleanupRoutine);
+            projectileCleanupRoutine = null;
+        }
+
         List<PrefabPool> poolsToDispose = new List<PrefabPool>();
         foreach (KeyValuePair<GameObject, PrefabPool> pair in poolsByPrefab)
         {
@@ -349,6 +463,11 @@ public sealed class RuntimePoolService : MonoBehaviour
 
         ReleaseAddressable(explosionAddress);
         ReleaseAddressable(appleAddress);
+        activeProjectiles.Clear();
+        projectileCleanupSnapshot.Clear();
+        gameplayGameManager = null;
+        cleanupThresholdCached = false;
+        projectileCleanupHeight = FallbackCleanupHeight;
         platformApplePrefab = null;
         gameplayReleaseRoutine = null;
     }
@@ -503,11 +622,11 @@ public sealed class RuntimePoolService : MonoBehaviour
             return instance;
         }
 
-        internal void Return(GameObject instance)
+        internal bool Return(GameObject instance)
         {
             if (instance == null || !activeInstances.Remove(instance))
             {
-                return;
+                return false;
             }
 
             PooledObjectState state = instance.GetComponent<PooledObjectState>();
@@ -515,11 +634,12 @@ public sealed class RuntimePoolService : MonoBehaviour
             {
                 owner.poolsByInstance.Remove(instance);
                 UnityEngine.Object.Destroy(instance);
-                return;
+                return true;
             }
 
             state.PrepareForPool(poolRoot);
             inactiveInstances.Enqueue(instance);
+            return true;
         }
 
         internal void Dispose()

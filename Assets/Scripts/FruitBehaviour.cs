@@ -10,12 +10,18 @@ public class FruitBehaviour : SliceableObject
     
     protected override void OnMissed()
     {
-        gm.FruitFall();
+        if (gm != null)
+        {
+            gm.FruitFall();
+        }
     }
     
     public override void IsSliced()
     {
         AudioSource.PlayClipAtPoint(sliceAudioClip, transform.position); 
-        gm.GainScore();
+        if (gm != null)
+        {
+            gm.GainScore();
+        }
     }
 }
